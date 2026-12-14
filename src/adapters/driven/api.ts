@@ -80,3 +80,33 @@ export async function runrunitFetch<T>(
 
   return data as T;
 }
+
+export async function runrunitFetchBinary(
+  path: string,
+  options: RequestInit & { query?: Record<string, string | number | boolean | undefined> } = {},
+): Promise<{ buffer: Buffer; contentType: string }> {
+  const { appKey, userToken } = getAuth();
+  const { query, ...fetchOptions } = options;
+  const url = buildUrl(path, query);
+
+  const headers: Record<string, string> = {
+    Version: 'HTTP/1.0',
+    'App-Key': appKey,
+    'User-Token': userToken,
+    ...(fetchOptions.headers as Record<string, string>),
+  };
+
+  const res = await fetch(url, {
+    ...fetchOptions,
+    headers,
+    redirect: 'follow',
+  });
+
+  if (!res.ok) {
+    throw new RunrunitAPIError(`Runrun.it API error: ${res.status} ${res.statusText}`, res.status);
+  }
+
+  const arrayBuffer = await res.arrayBuffer();
+  const contentType = res.headers.get('content-type') ?? 'application/octet-stream';
+  return { buffer: Buffer.from(arrayBuffer), contentType };
+}

@@ -38,6 +38,17 @@ Este documento define regras e convenções para que o agente (Cursor/IA) use as
 | **Excluir** comentário                                              | `runrunit_delete_comment`          | Exige `id`.                                                                                                                       |
 | Adicionar reação (emoji)                                            | `runrunit_comment_reaction`        | Exige `comment_id` e `emoji` (ex.: `"👍"`).                                                                                       |
 
+### Code Review e QA
+
+| Intenção do usuário          | Tool recomendada               | Observação                                                                                                 |
+| ---------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| Preparar revisão de código   | `runrunit_prepare_code_review` | Lê task, diff, arquivos alterados e checklist. Exige branch `task_[número]` e sem alterações pendentes.    |
+| Registrar achados da revisão | `runrunit_record_code_review`  | Envia `findings`. `bloqueante`/`importante` reprovam; `sugestao` não. Grava `.runrunit/reviews/task_<n>/`. |
+| Preparar QA visual           | `runrunit_qa_prepare`          | Baixa anexos de imagem da task. Exige `preview_url` e `pull_request_url`.                                  |
+| Montar plano de QA           | `runrunit_qa_plan`             | Checklist com origem (`briefing` ou `imagem`) e roteiro. `awaiting_approval` antes de executar.            |
+| Registrar passo do QA        | `runrunit_qa_record_step`      | Um item por chamada. Falha visual exige print.                                                             |
+| Publicar relatório de QA     | `runrunit_qa_publish`          | Publica arquivos na branch `qa/task_<n>` e comenta na PR. `approved: true` para executar.                  |
+
 ### GitHub — commits, branches e PRs
 
 Uma tool por skill em `cursor-skills/platforms/github/`. Nenhuma tool executa o passo da seguinte: use `next_tool` só se o pedido incluir esse passo.
@@ -96,14 +107,16 @@ Variáveis de ambiente para Discord: `BOT_RUNRUNIT_REPORT` (token do bot), `DISC
 2. **Criar comentário**
    - Garantir que `task_id` existe (ex.: usuário acabou de listar/abrir a tarefa, ou chamar antes `runrunit_get_task` para validar).
 
-3. **Comentar na tarefa com evidências e link da PR (fluxo completo)**
+3. **Fluxo completo de entrega: code review, PR e QA**
    - **Ordem obrigatória:**
-     1. Chamar a skill [registrar-evidencias](skills/registrar-evidencias/SKILL.md) (URL antes, URL depois) para capturar screenshots.
-     2. **Chamar a skill [create-pr-github](skills/create-pr-github/SKILL.md) para abrir a PR e obter a URL da PR — passo obrigatório; o link é necessário para os passos 4 e 5. Nunca pule este passo.**
-     3. Com as referências das evidências (antes/depois) e **a URL da PR**, montar um resumo do que foi feito (ex.: histórico do que foi alterado, alinhado aos comentários do GitHub).
-     4. Criar o comentário na task com `runrunit_create_comment` preenchendo `escopo`, `como_foi_feito`, `arquivos_configuracoes`, `como_validar` (pelo menos dois passos) e `links` (URL da PR, preview e evidências em URLs cruas). Runrun.it não aceita Markdown. `url_antes` e `url_depois` são opcionais e a tool acrescenta `Antes:` e `Depois:` no final de Links.
-     5. Atualizar a task com o link da branch: `runrunit_update_task(id, { task: { link_da_branch: "<url_da_pr>", link_da_branch_relatorio: "<url_da_branch>" } })`. O campo `link_da_branch` é mapeado para o custom field "Link da branch" (`custom_32`); `link_da_branch_relatorio` é mapeado para `custom_12` ao publicar o relatório do que foi feito. **Sempre** preencher com a URL obtida no passo 2.
-     6. Se for mover a task para outra etapa (ex.: Manager Validation), usar **depois** do passo 5: `runrunit_move_task_stage(task_id, { board_stage_name: "Manager Validation" })`. Etapas que exigem "Link da branch" só aceitam a mudança após o link estar preenchido.
+     1. Implementar e commitar um arquivo por vez com `runrunit_commit_per_file`.
+     2. Preparar e registrar o code review com `runrunit_prepare_code_review` e `runrunit_record_code_review`. A PR só abre com revisão aprovada no HEAD atual.
+     3. Abrir a PR com `runrunit_create_pr_github` (base `development` ou `homolog`).
+     4. Capturar evidências com a skill [registrar-evidencias](skills/registrar-evidencias/SKILL.md) (URL antes e depois) quando houver UI.
+     5. Com as evidências e a URL da PR, comentar na task com `runrunit_create_comment` preenchendo `escopo`, `como_foi_feito`, `arquivos_configuracoes`, `como_validar` (pelo menos dois passos) e `links` (URL da PR, preview e evidências em URLs cruas). Runrun.it não aceita Markdown. `url_antes` e `url_depois` são opcionais e a tool acrescenta `Antes:` e `Depois:` no final de Links.
+     6. Atualizar a task com o link da branch: `runrunit_update_task(id, { task: { link_da_branch: "<url_da_pr>", link_da_branch_relatorio: "<url_da_branch>" } })`. O campo `link_da_branch` é mapeado para o custom field "Link da branch" (`custom_32`); `link_da_branch_relatorio` é mapeado para `custom_12` ao publicar o relatório do que foi feito. **Sempre** preencher com a URL obtida no passo 3.
+     7. Quando a PR estiver publicada, executar o QA visual com `runrunit_qa_prepare`, `runrunit_qa_plan`, `runrunit_qa_record_step` e `runrunit_qa_publish`. Se houver falhas, volte ao passo 1.
+     8. Mover a task para a etapa seguinte (ex.: Manager Validation) **depois** do link da branch e do QA: `runrunit_move_task_stage(task_id, { board_stage_name: "Manager Validation" })`. Etapas que exigem "Link da branch" só aceitam a mudança após o link estar preenchido.
 
 4. **Evitar muitas chamadas**
    - Preferir `runrunit_list_tasks` com `limit` e filtros em vez de várias `runrunit_get_task` em sequência quando só precisar de resumo.

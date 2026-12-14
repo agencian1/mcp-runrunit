@@ -4,6 +4,23 @@ All notable changes to the mcp-runrunit package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.1.0] - 2026-12-14
+
+### Added
+
+- Code Review tools: `runrunit_prepare_code_review` and `runrunit_record_code_review`. The MCP reads task details, diff and changed files, and stores a local review record under `.runrunit/reviews/`. `findings` use severity `bloqueante`, `importante` or `sugestao`. The PR can only be opened when the review is `approved` and matches the current HEAD.
+- `GitWorkspacePort` gains `headSha`, `diffAgainst` and `changedFilesAgainst`. Implementation in `git-workspace.ts` and in the in-memory test double.
+- QA tools: `runrunit_qa_prepare`, `runrunit_qa_plan`, `runrunit_qa_record_step` and `runrunit_qa_publish`. QA downloads task image attachments, requires every checklist item to cite a `briefing` or `imagem` origin, records one step at a time and publishes the report and screenshots to a `qa/task_<n>` branch plus a PR comment.
+- New document helpers: `listTaskDocuments` and `downloadDocument` in `src/application/documents.ts`, plus a binary fetch helper in `src/adapters/driven/api.ts`.
+- New GitHub driven helpers: `commitFilesToBranch` and `createPullRequestComment`, extracted from `submitMultiFilePullRequest`.
+- Skills `code-review-task` and `qa-visual-task` registered in `cursor-catalog.json`.
+- ADR `docs/adr/003-code-review-e-qa.md` describing the two workflows.
+
+### Changed
+
+- `runrunit_create_pr_github` and `runrunit_check_pr` now require an approved code review for the current HEAD.
+- `.runrunit/` is excluded from `commit-per-file` as a local workspace directory.
+
 ## [2.0.0] - 2026-09-29
 
 ### Changed

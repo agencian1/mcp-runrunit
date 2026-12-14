@@ -194,11 +194,16 @@ function authOrPermError(): Error {
 /**
  * Creates a new branch from base, adds multiple files in one commit via Git Data API, opens a PR.
  */
-export async function submitMultiFilePullRequest(
+export type CommitFilesToBranchResult = {
+  commitSha: string;
+  treeSha: string;
+};
+
+export async function commitFilesToBranch(
   octokit: Octokit,
-  params: SubmitMultiFilePrParams,
-): Promise<{ prUrl: string; branch: string }> {
-  const { owner, repo, baseBranch, branch, files } = params;
+  params: Omit<SubmitMultiFilePrParams, 'prTitle' | 'prBody'>,
+): Promise<CommitFilesToBranchResult> {
+  const { owner, repo, baseBranch, branch, files, commitMessage } = params;
   if (files.length === 0) {
     throw new Error('GitHub: no files to submit.');
   }
@@ -301,7 +306,7 @@ export async function submitMultiFilePullRequest(
     const commit = await octokit.rest.git.createCommit({
       owner,
       repo,
-      message: params.commitMessage,
+      message: commitMessage,
       tree: newTreeSha,
       parents: [baseCommitSha],
     });
@@ -327,16 +332,52 @@ export async function submitMultiFilePullRequest(
     throw new Error('GitHub: could not update the submission branch.');
   }
 
+  return { commitSha: newCommitSha, treeSha: newTreeSha };
+}
+
+export type CreatePullRequestCommentParams = {
+  owner: string;
+  repo: string;
+  pullNumber: number;
+  body: string;
+};
+
+export async function createPullRequestComment(
+  octokit: Octokit,
+  params: CreatePullRequestCommentParams,
+): Promise<void> {
+  try {
+    await octokit.rest.issues.createComment({
+      owner: params.owner,
+      repo: params.repo,
+      issue_number: params.pullNumber,
+      body: params.body,
+    });
+  } catch (error: unknown) {
+    if (isHttpError(error) && (error.status === 401 || error.status === 403)) {
+      throw authOrPermError();
+    }
+    throw new Error('GitHub: could not create the pull request comment.');
+  }
+}
+
+export async function submitMultiFilePullRequest(
+  octokit: Octokit,
+  params: SubmitMultiFilePrParams,
+): Promise<{ prUrl: string; branch: string }> {
+  const { prTitle, prBody, ...branchParams } = params;
+  await commitFilesToBranch(octokit, branchParams);
+
   try {
     const pr = await octokit.rest.pulls.create({
-      owner,
-      repo,
-      title: params.prTitle,
-      head: branch,
-      base: baseBranch,
-      body: params.prBody,
+      owner: params.owner,
+      repo: params.repo,
+      title: prTitle,
+      head: params.branch,
+      base: params.baseBranch,
+      body: prBody,
     });
-    return { prUrl: pr.data.html_url, branch };
+    return { prUrl: pr.data.html_url, branch: params.branch };
   } catch (error: unknown) {
     if (isHttpError(error) && (error.status === 401 || error.status === 403)) {
       throw authOrPermError();

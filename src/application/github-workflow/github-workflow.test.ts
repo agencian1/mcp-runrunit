@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { writeReviewRecord } from '../code-review/shared.js';
 import { checkPr } from './check-pr.js';
 import { commitPerFile } from './commit-per-file.js';
 import { routeCommitsBranchesPrs } from './commits-branches-prs.js';
@@ -23,6 +24,7 @@ class InMemoryGitWorkspace implements GitWorkspacePort {
   changes: GitFileChange[] = [];
   commits: GitCommitRecord[] = [];
   diff = '';
+  diffFiles: string[] = [];
   checkoutCalls: string[] = [];
   commitCalls: PlannedCommit[] = [];
   pushes: string[] = [];
@@ -71,6 +73,18 @@ class InMemoryGitWorkspace implements GitWorkspacePort {
       throw new Error(`unknown ref ${baseRef}`);
     }
     return this.commits;
+  }
+
+  headSha(): string | null {
+    return this.commits[0]?.sha ?? null;
+  }
+
+  diffAgainst(): string {
+    return this.diff;
+  }
+
+  changedFilesAgainst(): string[] {
+    return this.diffFiles;
   }
 
   commitFile(_projectRoot: string, filePath: string, message: string): void {
@@ -291,6 +305,7 @@ describe('commitPerFile', () => {
 
 describe('checkPr', () => {
   it('accepts a task branch with one file per formatted commit', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-pr-ok-'));
     const git = new InMemoryGitWorkspace();
     git.branch = 'task_10';
     git.commits = [
@@ -300,8 +315,16 @@ describe('checkPr', () => {
         files: ['src/domain/coupon.ts'],
       },
     ];
+    writeReviewRecord(root, '10', {
+      task_number: '10',
+      head_sha: 'abc1234ffff',
+      round: 1,
+      veredict: 'approved',
+      findings: [],
+      timestamp: new Date().toISOString(),
+    });
 
-    const plan = checkPr({ projectRoot: '/repo' }, git);
+    const plan = checkPr({ projectRoot: root }, git);
 
     expect(plan.status).toBe('executed');
     expect(plan.next_tool).toBeNull();
@@ -332,6 +355,15 @@ describe('createPrGithub', () => {
     writePrTemplate(root);
     const git = new InMemoryGitWorkspace();
     git.branch = 'task_123';
+    git.commits = [{ sha: 'deadbeef', subject: '123 - feat - x', files: ['a.ts'] }];
+    writeReviewRecord(root, '123', {
+      task_number: '123',
+      head_sha: 'deadbeef',
+      round: 1,
+      veredict: 'approved',
+      findings: [],
+      timestamp: new Date().toISOString(),
+    });
 
     const plan = createPrGithub(
       {
@@ -361,6 +393,15 @@ describe('createPrGithub', () => {
     writePrTemplate(root);
     const git = new InMemoryGitWorkspace();
     git.branch = 'task_123';
+    git.commits = [{ sha: 'deadbeef', subject: '123 - fix - x', files: ['a.ts'] }];
+    writeReviewRecord(root, '123', {
+      task_number: '123',
+      head_sha: 'deadbeef',
+      round: 1,
+      veredict: 'approved',
+      findings: [],
+      timestamp: new Date().toISOString(),
+    });
 
     const done = createPrGithub(
       {
@@ -419,5 +460,25 @@ describe('createPrGithub', () => {
 
     expect(plan.status).toBe('rejected');
     expect(git.pushes).toEqual([]);
+  });
+
+  it('rejects when there is no approved code review', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-no-review-'));
+    writePrTemplate(root);
+    const git = new InMemoryGitWorkspace();
+    git.branch = 'task_123';
+
+    const plan = createPrGithub(
+      {
+        projectRoot: root,
+        taskId: '123',
+        type: 'feat',
+        titleDescription: 'Adiciona login',
+      },
+      git,
+    );
+
+    expect(plan.status).toBe('rejected');
+    expect(plan.summary).toContain('code review');
   });
 });
