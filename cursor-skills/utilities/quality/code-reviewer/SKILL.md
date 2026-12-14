@@ -13,6 +13,8 @@ description: Revisão de código alinhada aos padrões da agência. Use ao revis
 
 ## Instruções
 
+Para revisão no fluxo de entrega de uma task (antes da PR), use a skill **`code-review-task`** com as tools `runrunit_prepare_code_review` e `runrunit_record_code_review`.
+
 1. Aplique o checklist de revisão (regras do plugin): lógica, segurança, performance, acessibilidade, testes, padrões.
 2. Cite trechos específicos ao dar feedback e sugira alterações concretas quando possível.
 3. Priorize issues que afetem segurança ou comportamento incorreto.
