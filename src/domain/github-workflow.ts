@@ -40,6 +40,19 @@ export type WorkflowPlan = {
   branch?: string;
   target_environment?: 'development' | 'homolog';
   pull_request_url?: string;
+  veredict?: 'approved' | 'changes_requested';
+  round?: number;
+  head_sha?: string;
+  findings?: unknown[];
+  task_number?: string;
+  base?: string;
+  changed_files?: string[];
+  task_title?: string;
+  task_description?: string;
+  plan?: unknown;
+  pending_items?: string[];
+  references?: string[];
+  preview_url?: string;
 };
 
 export type GitFileChange = {
@@ -73,6 +86,9 @@ export interface GitWorkspacePort {
   listChanges(projectRoot: string): GitFileChange[];
   diffStat(projectRoot: string): string;
   listCommits(projectRoot: string, baseRef: string | null): GitCommitRecord[];
+  headSha(projectRoot: string): string | null;
+  diffAgainst(projectRoot: string, baseRef: string): string;
+  changedFilesAgainst(projectRoot: string, baseRef: string): string[];
   commitFile(projectRoot: string, filePath: string, message: string): void;
   pushBranch(projectRoot: string, branch: string): void;
   openPullRequest(input: OpenPullRequestInput): string;
@@ -92,6 +108,7 @@ const SECRET_FILE_RES = [
   /(^|\/)id_dsa$/i,
   /(^|\/).*\.secret$/i,
   /(^|\/)secrets?\.(json|ya?ml|txt)$/i,
+  /(^|\/)\.runrunit\//i,
 ];
 
 export function isSecretPath(filePath: string): boolean {
