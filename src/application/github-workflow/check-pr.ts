@@ -1,10 +1,12 @@
 import {
   isProductionBranch,
+  parseTaskNumber,
   type ChecklistItem,
   type GitCommitRecord,
   type GitWorkspacePort,
   type WorkflowPlan,
 } from '../../domain/github-workflow.js';
+import { readLatestReview } from '../code-review/shared.js';
 import { validateCommitSubject } from '../../infrastructure/validate-commit-message.js';
 import { errorMessage, rejected, requireProjectRoot } from './shared.js';
 
@@ -57,6 +59,23 @@ export function checkPr(input: CheckPrInput, git: GitWorkspacePort): WorkflowPla
 
   for (const commit of loaded.commits) {
     checklist.push(...checkCommit(commit));
+  }
+
+  const taskNumber = branch ? parseTaskNumber(branch) : null;
+  const headSha = taskNumber ? git.headSha(root) : null;
+  const latestReview = taskNumber ? readLatestReview(root, taskNumber) : null;
+  const reviewOk = Boolean(latestReview && latestReview.veredict === 'approved');
+  checklist.push({
+    ok: reviewOk,
+    item: reviewOk
+      ? `Code review aprovado na rodada ${latestReview!.round} para HEAD ${latestReview!.head_sha}.`
+      : 'Nenhum code review aprovado para o HEAD atual.',
+  });
+  if (reviewOk && headSha && latestReview!.head_sha !== headSha) {
+    checklist.push({
+      ok: false,
+      item: `Houve commits depois do code review aprovado (HEAD ${headSha} != revisão ${latestReview!.head_sha}).`,
+    });
   }
 
   const warnings = loaded.warning ? [loaded.warning] : [];
