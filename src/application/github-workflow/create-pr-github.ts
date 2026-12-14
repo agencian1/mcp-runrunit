@@ -5,6 +5,7 @@ import {
   type GitWorkspacePort,
   type WorkflowPlan,
 } from '../../domain/github-workflow.js';
+import { readLatestReview } from '../code-review/shared.js';
 import { getPrTemplate, type PrChangeType, type PrReferences } from '../pr-template.js';
 import { errorMessage, rejected, requireProjectRoot } from './shared.js';
 
@@ -75,6 +76,27 @@ export function createPrGithub(input: CreatePrGithubInput, git: GitWorkspacePort
     );
   }
 
+  const headSha = git.headSha(root);
+  const latestReview = readLatestReview(root, taskNumber);
+  if (!latestReview) {
+    return rejected(
+      SKILL,
+      `Nenhum code review aprovado para task_${taskNumber}. Use runrunit_prepare_code_review e runrunit_record_code_review primeiro.`,
+    );
+  }
+  if (latestReview.veredict !== 'approved') {
+    return rejected(
+      SKILL,
+      `Code review da task_${taskNumber} está como ${latestReview.veredict}. Resolva os achados e grave uma nova rodada.`,
+    );
+  }
+  if (headSha && latestReview.head_sha !== headSha) {
+    return rejected(
+      SKILL,
+      `Houve commits depois do code review aprovado (HEAD ${headSha} != revisão ${latestReview.head_sha}). Reexecute runrunit_prepare_code_review e runrunit_record_code_review.`,
+    );
+  }
+
   const type = input.type?.trim() ?? '';
   const titleDescription = input.titleDescription?.trim() ?? '';
   if (!type || !titleDescription) {
@@ -139,6 +161,10 @@ export function createPrGithub(input: CreatePrGithubInput, git: GitWorkspacePort
   }
 
   if (!input.approved) {
+    const reviewSummary = latestReview
+      ? `Revisão de código: aprovada na rodada ${latestReview.round} para HEAD \`${latestReview.head_sha}\`.`
+      : '';
+    const planBody = reviewSummary ? `${template.body}\n\n---\n${reviewSummary}` : template.body;
     return {
       status: 'awaiting_approval',
       skill: SKILL,
@@ -147,7 +173,7 @@ export function createPrGithub(input: CreatePrGithubInput, git: GitWorkspacePort
       warnings,
       next_tool: null,
       title: template.title,
-      body: template.body,
+      body: planBody,
       branch,
       target_environment: base,
     };
@@ -159,12 +185,17 @@ export function createPrGithub(input: CreatePrGithubInput, git: GitWorkspacePort
     return rejected(SKILL, `Falha no push: ${errorMessage(err)}`);
   }
 
+  const reviewSummary = latestReview
+    ? `Code review aprovado na rodada ${latestReview.round} para HEAD \`${latestReview.head_sha}\`.`
+    : '';
+  const prBody = reviewSummary ? `${template.body}\n\n---\n${reviewSummary}` : template.body;
+
   let pullRequestUrl: string;
   try {
     pullRequestUrl = git.openPullRequest({
       projectRoot: root,
       title: template.title,
-      body: template.body,
+      body: prBody,
       base,
       head: branch,
       labels,
@@ -189,7 +220,7 @@ export function createPrGithub(input: CreatePrGithubInput, git: GitWorkspacePort
     warnings,
     next_tool: null,
     title: template.title,
-    body: template.body,
+    body: prBody,
     branch,
     target_environment: base,
     pull_request_url: pullRequestUrl,
