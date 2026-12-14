@@ -195,6 +195,29 @@ export class GitCliWorkspace implements GitWorkspacePort {
     return parseCommitLog(raw);
   }
 
+  headSha(projectRoot: string): string | null {
+    return tryRun(resolveRoot(projectRoot), ['rev-parse', 'HEAD']);
+  }
+
+  diffAgainst(projectRoot: string, baseRef: string): string {
+    assertSafeName(baseRef, 'Base');
+    return run(resolveRoot(projectRoot), 'git', ['diff', `${baseRef}..HEAD`], false);
+  }
+
+  changedFilesAgainst(projectRoot: string, baseRef: string): string[] {
+    assertSafeName(baseRef, 'Base');
+    const raw = run(
+      resolveRoot(projectRoot),
+      'git',
+      ['diff', '--name-only', '--diff-filter=ACMRT', `${baseRef}..HEAD`],
+      false,
+    );
+    return raw
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+  }
+
   commitFile(projectRoot: string, filePath: string, message: string): void {
     assertSafeName(filePath, 'Arquivo');
     if (!message.trim()) {
