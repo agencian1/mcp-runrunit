@@ -2,7 +2,7 @@
 
 Servidor MCP (Model Context Protocol) para comunicação com a API do [Runrun.it](https://runrun.it). Expõe ferramentas de **Tasks** e **Comments** para uso no Cursor ou em outros clientes MCP.
 
-**Versão atual:** 1.9.0 — ver [CHANGELOG.md](CHANGELOG.md).
+**Versão atual:** 2.1.0 — ver [CHANGELOG.md](CHANGELOG.md).
 
 ## Arquitetura
 
@@ -238,14 +238,25 @@ Alternativa manual — agentes: copie os `.md` de `node_modules/mcp-runrunit/cur
 
 Cada skill em `cursor-skills/platforms/github/` tem uma tool. A tool não executa o passo das outras: a resposta traz `next_tool` para o agente chamar em seguida, só se o pedido incluir esse passo. Tools que alteram git ou abrem PR devolvem um plano (`status: "awaiting_approval"`) até `approved: true`.
 
-| Ferramenta                       | Descrição                                                                                                                                                                                                                                      |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runrunit_commits_branches_prs`  | Só roteia. `intent`: `branch`, `message`, `commit`, `branch_and_commit` ou `pr`. Não cria branch, commit nem PR.                                                                                                                               |
-| `runrunit_create_task_branch`    | Plano ou criação só da branch `task_[número]`. Sem `approved`, não faz checkout. Se `includes_commit`, `next_tool` é `runrunit_commit_per_file`.                                                                                               |
-| `runrunit_format_commit_message` | Só formata `[numero] - [tipo] - [descrição]`. Não commita. Se `includes_commit` e `called_from` não for `commit-per-file`, `next_tool` é `runrunit_commit_per_file`.                                                                           |
-| `runrunit_commit_per_file`       | Plano de um commit por arquivo, na ordem de dependência, ignorando secrets. Sem `approved`, não commita. Se `includes_pr`, `next_tool` é `runrunit_check_pr`.                                                                                  |
-| `runrunit_check_pr`              | Checklist somente leitura: branch `task_[número]`, subject no formato `[numero] - [tipo] - [descrição]`, um arquivo por commit. `next_tool` é sempre `null`.                                                                                   |
-| `runrunit_create_pr_github`      | Plano ou abertura de uma PR para `development` ou `homolog` (nunca `main`/`master`). Reusa `runrunit_get_pr_template`. Sem `approved`, não faz push nem `gh pr create`. Evidências, comentário e `link_da_branch` ficam como passos seguintes. |
+| Ferramenta                       | Descrição                                                                                                                                                                                                                                                                                                      |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runrunit_commits_branches_prs`  | Só roteia. `intent`: `branch`, `message`, `commit`, `branch_and_commit` ou `pr`. Não cria branch, commit nem PR.                                                                                                                                                                                               |
+| `runrunit_create_task_branch`    | Plano ou criação só da branch `task_[número]`. Sem `approved`, não faz checkout. Se `includes_commit`, `next_tool` é `runrunit_commit_per_file`.                                                                                                                                                               |
+| `runrunit_format_commit_message` | Só formata `[numero] - [tipo] - [descrição]`. Não commita. Se `includes_commit` e `called_from` não for `commit-per-file`, `next_tool` é `runrunit_commit_per_file`.                                                                                                                                           |
+| `runrunit_commit_per_file`       | Plano de um commit por arquivo, na ordem de dependência, ignorando secrets. Sem `approved`, não commita. Se `includes_pr`, `next_tool` é `runrunit_check_pr`.                                                                                                                                                  |
+| `runrunit_check_pr`              | Checklist somente leitura: branch `task_[número]`, subject no formato `[numero] - [tipo] - [descrição]`, um arquivo por commit, code review aprovado no HEAD atual. `next_tool` é sempre `null`.                                                                                                               |
+| `runrunit_create_pr_github`      | Plano ou abertura de uma PR para `development` ou `homolog` (nunca `main`/`master`). Reusa `runrunit_get_pr_template`. Só abre PR se o code review estiver aprovado para o HEAD atual. Sem `approved`, não faz push nem `gh pr create`. Evidências, comentário e `link_da_branch` ficam como passos seguintes. |
+
+### Code Review e QA
+
+| Ferramenta                     | Descrição                                                                                                                                                                     |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runrunit_prepare_code_review` | Prepara revisão na branch `task_[número]`: lê task, diff, arquivos alterados e devolve checklist de categorias. Rejeita alterações não commitadas.                            |
+| `runrunit_record_code_review`  | Registra achados com severidade (`bloqueante`, `importante`, `sugestao`). Aprovado aponta para `runrunit_create_pr_github`; reprovado aponta para `runrunit_commit_per_file`. |
+| `runrunit_qa_prepare`          | Depois da PR, baixa imagens anexadas da task e prepara o briefing para o QA.                                                                                                  |
+| `runrunit_qa_plan`             | Armazena checklist e roteiro; cada item deve citar origem (`briefing`/`imagem`). `awaiting_approval`.                                                                         |
+| `runrunit_qa_record_step`      | Registra um passo por vez. Falhas visuais exigem print.                                                                                                                       |
+| `runrunit_qa_publish`          | Publica relatório e prints em branch `qa/task_<n>` e comenta na PR. Falhas apontam de volta para `runrunit_prepare_code_review`.                                              |
 
 ### Skills
 
