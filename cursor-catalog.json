@@ -87,6 +87,20 @@
       "utility": ["quality"]
     },
     {
+      "id": "code-review-task",
+      "path": "utilities/quality/code-review-task",
+      "platform": [],
+      "technology": [],
+      "utility": ["quality"]
+    },
+    {
+      "id": "qa-visual-task",
+      "path": "utilities/quality/qa-visual-task",
+      "platform": [],
+      "technology": [],
+      "utility": ["quality"]
+    },
+    {
       "id": "setup-code-quality",
       "path": "utilities/quality/setup-code-quality",
       "platform": [],
