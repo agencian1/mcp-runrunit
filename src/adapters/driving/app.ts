@@ -13,6 +13,7 @@ import { installCursorAgents } from '../../application/install-cursor-agents.js'
 import { listCursorCatalog } from '../../application/list-cursor-catalog.js';
 import { getPrTemplate } from '../../application/pr-template.js';
 import { GITHUB_WORKFLOW_TOOLS, runGithubWorkflowTool } from './github-workflow-tools.js';
+import { REVIEW_QA_TOOLS, runReviewQaTool } from './review-qa-tools.js';
 import { shareCursorAgent, shareCursorSkill } from '../../application/share-cursor-github.js';
 import {
   shareCursorAgentBitbucket,
@@ -902,6 +903,7 @@ export const TOOLS = [
     },
   },
   ...GITHUB_WORKFLOW_TOOLS,
+  ...REVIEW_QA_TOOLS,
 ];
 
 function textContent(text: string): { type: 'text'; text: string }[] {
@@ -1405,6 +1407,16 @@ export function createMcpServer(): Server {
         case 'runrunit_create_pr_github': {
           const github = runGithubWorkflowTool(name, a);
           result = github.handled ? github.result : { error: `Unknown tool: ${name}` };
+          break;
+        }
+        case 'runrunit_prepare_code_review':
+        case 'runrunit_record_code_review':
+        case 'runrunit_qa_prepare':
+        case 'runrunit_qa_plan':
+        case 'runrunit_qa_record_step':
+        case 'runrunit_qa_publish': {
+          const reviewQa = await runReviewQaTool(name, a);
+          result = reviewQa.handled ? reviewQa.result : { error: `Unknown tool: ${name}` };
           break;
         }
         default:
